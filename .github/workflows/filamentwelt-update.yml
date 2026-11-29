@@ -1,0 +1,78 @@
+name: Filamentwelt Android-Update veröffentlichen
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app-debug.apk'
+      - '.github/workflows/filamentwelt-update.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository laden
+        uses: actions/checkout@v4
+
+      - name: Updatebeschreibung aus APK erstellen
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import glob
+          import hashlib
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          apk = Path("app-debug.apk")
+          if not apk.is_file():
+              raise SystemExit("app-debug.apk fehlt")
+
+          sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or "/usr/local/lib/android/sdk"
+          tools = glob.glob(sdk + "/build-tools/*/aapt")
+          if not tools:
+              raise SystemExit("Android aapt fehlt auf dem Runner")
+          def ver_key(path):
+              return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", path)]
+          aapt = sorted(tools, key=ver_key)[-1]
+          result = subprocess.run([aapt, "dump", "badging", str(apk)],
+                                  check=True, capture_output=True, text=True)
+          match = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", result.stdout, re.M)
+          if not match:
+              raise SystemExit("APK-Version konnte nicht gelesen werden")
+          package_name, code, name = match.groups()
+          if package_name != "de.filamentwelt.offline":
+              raise SystemExit("Falsches Android-Paket")
+          if not re.fullmatch(r"[a-zA-Z0-9._-]{1,40}", name):
+              raise SystemExit("Ungültiger Versionsname")
+
+          metadata = {
+              "versionCode": int(code),
+              "versionName": name,
+              "apkUrl": "https://raw.githubusercontent.com/" + os.environ["REPO"] + "/main/app-debug.apk",
+              "sha256": hashlib.sha256(apk.read_bytes()).hexdigest()
+          }
+          Path("filamentwelt-android-update.json").write_text(
+              json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+          print(f"Updatebeschreibung erstellt: Version {name}, Code {code}")
+          PY
+
+      - name: Updatebeschreibung veröffentlichen
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add filamentwelt-android-update.json
+          if ! git diff --staged --quiet; then
+            git commit -m "Android-Updatebeschreibung aktualisieren"
+            git push
+          else
+            echo "Updatebeschreibung bereits aktuell"
+          fi
