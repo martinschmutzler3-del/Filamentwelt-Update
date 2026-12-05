@@ -1,6 +1,6 @@
 {
-  "versionCode": 10,
-  "versionName": "0.9.1",
+  "versionCode": 12,
+  "versionName": "0.9.3",
   "apkUrl": "https://raw.githubusercontent.com/martinschmutzler3-del/Filamentwelt-Update/main/app-debug.apk",
-  "sha256": "d8b913f0fdb852e288215c656305da912d68c42dbd2b65581d932f4eeec78a23"
+  "sha256": "c7b06491328c9d491f70ce92fb29ce8be77bbf93fd696c80607b32fe3f2fe02b"
 }
